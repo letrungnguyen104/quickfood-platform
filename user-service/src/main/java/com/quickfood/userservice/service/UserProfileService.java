@@ -40,6 +40,30 @@ public class UserProfileService {
         return userProfileMapper.toUserProfileResponse(saved);
     }
 
+    @Transactional
+    public UserProfileResponse ensureProfile(CreateUserProfileRequest request) {
+        UserProfile existingProfile = userProfileRepository.findByEmail(request.getEmail()).orElse(null);
+        if (existingProfile != null) {
+            return userProfileMapper.toUserProfileResponse(existingProfile);
+        }
+
+        if (request.getPhoneNumber() != null
+                && userProfileRepository.existsByPhoneNumber(request.getPhoneNumber())) {
+            throw new BusinessException(ErrorCode.PHONE_NUMBER_EXISTED);
+        }
+
+        userProfileRepository.insertProfileIfAbsent(
+                request.getEmail(),
+                request.getFullName(),
+                request.getPhoneNumber(),
+                request.getAvatarUrl()
+        );
+
+        UserProfile profile = userProfileRepository.findByEmail(request.getEmail())
+                .orElseThrow(() -> new IllegalStateException("Profile was not available after ensuring it"));
+        return userProfileMapper.toUserProfileResponse(profile);
+    }
+
     @Transactional(readOnly = true)
     public UserProfileResponse getProfileByEmail(String email) {
         UserProfile profile = userProfileRepository.findByEmail(email)
