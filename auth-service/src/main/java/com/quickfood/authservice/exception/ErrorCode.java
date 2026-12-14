@@ -8,10 +8,13 @@ public enum ErrorCode {
     // System Errors
     UNCATEGORIZED_EXCEPTION(HttpStatus.INTERNAL_SERVER_ERROR, "SYS_500", "Uncategorized system error"),
     VALIDATION_ERROR(HttpStatus.BAD_REQUEST, "SYS_400", "Invalid input data"),
+    RESOURCE_NOT_FOUND(HttpStatus.NOT_FOUND, "SYS_404", "Resource not found"),
+    METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "SYS_405", "HTTP method is not supported"),
+    RESOURCE_CONFLICT(HttpStatus.CONFLICT, "SYS_409", "The request conflicts with an existing resource"),
     
     // Business Errors
-    USER_EXISTED(HttpStatus.BAD_REQUEST, "AUTH_001", "Username already exists"),
-    EMAIL_EXISTED(HttpStatus.BAD_REQUEST, "AUTH_002", "Email already in use"),
+    USER_EXISTED(HttpStatus.CONFLICT, "AUTH_001", "Username already exists"),
+    EMAIL_EXISTED(HttpStatus.CONFLICT, "AUTH_002", "Email already in use"),
     USER_NOT_FOUND(HttpStatus.NOT_FOUND, "AUTH_003", "User not found"),
     INVALID_PASSWORD(HttpStatus.UNAUTHORIZED, "AUTH_004", "Invalid password"),
     

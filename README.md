@@ -637,12 +637,22 @@ Mở từng thư mục service và chạy lệnh Maven Wrapper (hoặc dùng Spr
 
 > **Lưu ý:** Nên chạy các service theo thứ tự: Gateway → Auth → Các service còn lại.
 
+Build All
+```bash
+.\mvn21.cmd all
+```
+
 #### 4.1. Chạy API Gateway (Port 8080)
 
 ```bash
 cd api-gateway
 ./mvnw clean install -DskipTests
 ./mvnw spring-boot:run
+```
+Hoặc
+```bash
+./mvn21.cmd api-gateway clean install -DskipTests
+./mvn21.cmd api-gateway spring-boot:run
 ```
 
 API Gateway sẽ chạy ở địa chỉ: **http://localhost:8080**

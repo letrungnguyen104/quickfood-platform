@@ -27,6 +27,12 @@ public class UserProfileController {
         return ResponseEntity.ok(ApiResponse.success("Profile created successfully!", response));
     }
 
+    @PostMapping("/ensure")
+    public ResponseEntity<ApiResponse<UserProfileResponse>> ensureProfile(@Valid @RequestBody CreateUserProfileRequest request) {
+        UserProfileResponse response = userProfileService.ensureProfile(request);
+        return ResponseEntity.ok(ApiResponse.success("Profile is ready!", response));
+    }
+
     @GetMapping("/{email}")
     public ResponseEntity<ApiResponse<UserProfileResponse>> getProfile(@PathVariable String email) {
         UserProfileResponse response = userProfileService.getProfileByEmail(email);
