@@ -1,18 +1,44 @@
 package com.quickfood.authservice.exception;
 
-import lombok.Getter;
+import com.quickfood.authservice.dto.common.ApiProblem.FieldError;
 
-@Getter
+import java.util.List;
+
 public class BusinessException extends RuntimeException {
     private final ErrorCode errorCode;
+    private final List<FieldError> errors;
 
     public BusinessException(ErrorCode errorCode) {
-        super(errorCode.getMessage());
-        this.errorCode = errorCode;
+        this(errorCode, errorCode.getMessage(), null, List.of());
     }
-    
-    public BusinessException(ErrorCode errorCode, String customMessage) {
-        super(customMessage);
+
+    public BusinessException(ErrorCode errorCode, String message) {
+        this(errorCode, message, null, List.of());
+    }
+
+    public BusinessException(ErrorCode errorCode, Throwable cause) {
+        this(errorCode, errorCode.getMessage(), cause, List.of());
+    }
+
+    public BusinessException(ErrorCode errorCode, List<FieldError> errors) {
+        this(errorCode, errorCode.getMessage(), null, errors);
+    }
+
+    public BusinessException(ErrorCode errorCode, String message, List<FieldError> errors) {
+        this(errorCode, message, null, errors);
+    }
+
+    private BusinessException(ErrorCode errorCode, String message, Throwable cause, List<FieldError> errors) {
+        super(message, cause);
         this.errorCode = errorCode;
+        this.errors = List.copyOf(errors);
+    }
+
+    public ErrorCode getErrorCode() {
+        return errorCode;
+    }
+
+    public List<FieldError> getErrors() {
+        return errors;
     }
 }

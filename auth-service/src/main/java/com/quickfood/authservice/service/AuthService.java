@@ -4,6 +4,7 @@ import com.google.api.client.googleapis.auth.oauth2.GoogleIdToken;
 import com.google.api.client.googleapis.auth.oauth2.GoogleIdTokenVerifier;
 import com.google.api.client.http.javanet.NetHttpTransport;
 import com.google.api.client.json.gson.GsonFactory;
+import com.quickfood.authservice.dto.common.ApiProblem.FieldError;
 import com.quickfood.authservice.dto.request.ForgotPasswordRequest;
 import com.quickfood.authservice.dto.request.GoogleLoginRequest;
 import com.quickfood.authservice.dto.request.LoginRequest;
@@ -22,7 +23,11 @@ import com.quickfood.authservice.repository.UserRepository;
 import com.quickfood.authservice.security.JwtTokenProvider;
 import lombok.RequiredArgsConstructor;
 
+import java.io.IOException;
+import java.security.GeneralSecurityException;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -44,11 +49,16 @@ public class AuthService {
 
     @Transactional
     public void register(RegisterRequest request) {
+        List<FieldError> conflicts = new ArrayList<>();
         if (userRepository.existsByUsername(request.getUsername())) {
-            throw new BusinessException(ErrorCode.USER_EXISTED);
+            conflicts.add(new FieldError("username", "ALREADY_EXISTS", ErrorCode.USER_EXISTED.getMessage()));
         }
         if (userRepository.existsByEmail(request.getEmail())) {
-            throw new BusinessException(ErrorCode.EMAIL_EXISTED);
+            conflicts.add(new FieldError("email", "ALREADY_EXISTS", ErrorCode.EMAIL_EXISTED.getMessage()));
+        }
+        if (!conflicts.isEmpty()) {
+            ErrorCode code = conflicts.getFirst().field().equals("username") ? ErrorCode.USER_EXISTED : ErrorCode.EMAIL_EXISTED;
+            throw new BusinessException(code, conflicts);
         }
 
         User user = User.builder()
@@ -91,9 +101,9 @@ public class AuthService {
     public AuthResponse login(LoginRequest request) {
         String identifier = request.getIdentifier();
         User user = userRepository.findByUsernameOrEmail(identifier, identifier)
-                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
+                .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_PASSWORD));
         if (user.getPassword() == null || user.getProvider() != AuthProvider.LOCAL) {
-            throw new BusinessException(ErrorCode.INVALID_PASSWORD, "Please login with your social account");
+            throw new BusinessException(ErrorCode.INVALID_PASSWORD);
         }
         if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
             throw new BusinessException(ErrorCode.INVALID_PASSWORD);
@@ -123,7 +133,7 @@ public class AuthService {
         }
 
         User user = userRepository.findByUsername(username)
-                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
+                .orElseThrow(() -> new BusinessException(ErrorCode.REFRESH_TOKEN_EXPIRED));
         refreshTokenService.deleteRefreshToken(request.getRefreshToken());
 
         String newAccessToken = jwtTokenProvider.generateToken(user.getUsername(), user.getRole().name());
@@ -137,68 +147,74 @@ public class AuthService {
 
     @Transactional
     public AuthResponse googleLogin(GoogleLoginRequest request) {
-        try {
-            GoogleIdTokenVerifier verifier = new GoogleIdTokenVerifier.Builder(
-                    new NetHttpTransport(), new GsonFactory())
-                    .setAudience(Collections.singletonList(googleClientId))
-                    .build();
+        GoogleIdToken.Payload payload = verifyGoogleToken(request.getIdToken()).getPayload();
+        String email = payload.getEmail();
+        String name = (String) payload.get("name");
+        String pictureUrl = (String) payload.get("picture");
+        String subjectId = payload.getSubject();
 
-            GoogleIdToken idToken = verifier.verify(request.getIdToken());
-            if (idToken == null) {
+        User user = userRepository.findByEmail(email).orElse(null);
+
+        if (user == null) {
+            String baseUsername = email.split("@")[0];
+            String username = baseUsername;
+            int suffix = 1;
+            while (userRepository.existsByUsername(username)) {
+                username = baseUsername + suffix++;
+            }
+
+            user = User.builder()
+                    .username(username)
+                    .email(email)
+                    .fullName(name)
+                    .avatarUrl(pictureUrl)
+                    .role(Role.ROLE_CUSTOMER)
+                    .provider(AuthProvider.GOOGLE)
+                    .providerId(subjectId)
+                    .isVerified(true)
+                    .status("ACTIVE")
+                    .build();
+            userRepository.save(user);
+        } else if (user.getProvider() != AuthProvider.GOOGLE) {
+            throw new BusinessException(ErrorCode.EMAIL_EXISTED, "This email is already registered. Please login with your password.");
+        }
+
+        String accessToken = jwtTokenProvider.generateToken(user.getUsername(), user.getRole().name());
+        String refreshToken = refreshTokenService.createRefreshToken(user.getUsername());
+
+        return AuthResponse.builder()
+                .token(accessToken)
+                .refreshToken(refreshToken)
+                .user(AuthResponse.UserInfo.builder()
+                    .email(user.getEmail())
+                    .username(user.getUsername())
+                    .fullName(user.getFullName())
+                    .avatarUrl(user.getAvatarUrl())
+                    .role(user.getRole().name())
+                    .build())
+                .build();
+    }
+
+    private GoogleIdToken verifyGoogleToken(String rawToken) {
+        var jsonFactory = new GsonFactory();
+        GoogleIdToken token;
+        try {
+            token = GoogleIdToken.parse(jsonFactory, rawToken);
+        } catch (IOException | IllegalArgumentException ex) {
+            throw new BusinessException(ErrorCode.INVALIDE_GOOGLE_TOKEN, ex);
+        }
+
+        var verifier = new GoogleIdTokenVerifier.Builder(new NetHttpTransport(), jsonFactory)
+                .setAudience(Collections.singletonList(googleClientId))
+                .build();
+        try {
+            if (!verifier.verify(token) || token.getPayload().getEmail() == null
+                    || token.getPayload().getSubject() == null) {
                 throw new BusinessException(ErrorCode.INVALIDE_GOOGLE_TOKEN);
             }
-
-            GoogleIdToken.Payload payload = idToken.getPayload();
-            String email = payload.getEmail();
-            String name = (String) payload.get("name");
-            String pictureUrl = (String) payload.get("picture");
-            String subjectId = payload.getSubject();
-
-            User user = userRepository.findByEmail(email).orElse(null);
-
-            if (user == null) {
-                String baseUsername = email.split("@")[0];
-                String username = baseUsername;
-                int suffix = 1;
-                while (userRepository.existsByUsername(username)) {
-                    username = baseUsername + suffix++;
-                }
-
-                user = User.builder()
-                        .username(username)
-                        .email(email)
-                        .fullName(name)
-                        .avatarUrl(pictureUrl)
-                        .role(Role.ROLE_CUSTOMER)
-                        .provider(AuthProvider.GOOGLE)
-                        .providerId(subjectId)
-                        .isVerified(true)
-                        .status("ACTIVE")
-                        .build();
-                userRepository.save(user);
-            } else if (user.getProvider() != AuthProvider.GOOGLE) {
-                throw new BusinessException(ErrorCode.EMAIL_EXISTED, "This email is already registered. Please login with your password.");
-            }
-
-            String accessToken = jwtTokenProvider.generateToken(user.getUsername(), user.getRole().name());
-            String refreshToken = refreshTokenService.createRefreshToken(user.getUsername());
-
-            return AuthResponse.builder()
-                    .token(accessToken)
-                    .refreshToken(refreshToken)
-                    .user(AuthResponse.UserInfo.builder()
-                        .email(user.getEmail())
-                        .username(user.getUsername())
-                        .fullName(user.getFullName())
-                        .avatarUrl(user.getAvatarUrl())
-                        .role(user.getRole().name())
-                        .build())
-                    .build();
-
-        } catch (BusinessException e) {
-            throw e; 
-        } catch (Exception e) {
-            throw new BusinessException(ErrorCode.UNCATEGORIZED_EXCEPTION, "Failed to authenticate with Google");
+            return token;
+        } catch (IOException | GeneralSecurityException ex) {
+            throw new BusinessException(ErrorCode.GOOGLE_UNAVAILABLE, ex);
         }
     }
 

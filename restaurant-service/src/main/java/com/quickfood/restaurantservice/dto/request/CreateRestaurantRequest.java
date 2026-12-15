@@ -1,5 +1,6 @@
 package com.quickfood.restaurantservice.dto.request;
 
+import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import lombok.Data;
 
@@ -13,6 +14,7 @@ public class CreateRestaurantRequest {
 
     private String description;
     @NotBlank(message = "Owner email must not be blank")
+    @Email(message = "Owner email must be valid")
     private String ownerEmail;
     private String coverImageUrl;
 

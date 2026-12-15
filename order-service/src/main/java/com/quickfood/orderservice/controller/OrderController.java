@@ -11,6 +11,7 @@ import com.quickfood.orderservice.service.OrderService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -25,7 +26,7 @@ public class OrderController {
     
     @PostMapping
     public ResponseEntity<ApiResponse<OrderResponse>> createOrder(@Valid @RequestBody OrderRequest request) {
-        return ResponseEntity.ok(ApiResponse.success(orderService.createOrder(request)));
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(orderService.createOrder(request)));
     }
     
 

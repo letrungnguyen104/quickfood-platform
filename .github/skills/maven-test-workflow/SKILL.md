@@ -7,25 +7,24 @@ description: Use when choosing, running, or diagnosing build and test commands f
 
 ## Select the right build
 
-There is no root Maven aggregator. Each module has its own `pom.xml` and Maven wrapper. Run commands from the module directory in PowerShell:
+Each service can build with its Maven Wrapper. To run several modules together, use the root reactor with Java 21:
 
 ```powershell
-Set-Location .\order-service
-.\mvnw.cmd test
+mvn -pl order-service -am test
 ```
 
-Replace `order-service` with the changed module (`api-gateway`, `auth-service`, `user-service`, `restaurant-service`, `menu-service`, or `media-service`). For compilation without executing tests, use `.\mvnw.cmd -DskipTests package` only when that is the required check; do not present it as a test pass.
+Use `.\api-gateway\mvnw.cmd` in place of `mvn` from the root when needed. For a standalone test run, open the service directory and run `.\mvnw.cmd test`.
 
 ## Keep verification focused
 
 - Run a targeted test class first when the change is localized:
 
   ```powershell
-  .\mvnw.cmd -Dtest=OrderServiceApplicationTests test
+  mvn -pl order-service -am '-Dtest=*ContractTest' -Dsurefire.failIfNoSpecifiedTests=false test
   ```
 
 - Then run `.\mvnw.cmd test` for the changed module when time and required infrastructure allow.
-- For changes spanning modules, run tests in every affected module. Do not assume a root-level `mvn test` works.
+- For cross-service changes, run every affected module. CI runs `*ContractTest` without external databases.
 - Inspect test code and application profiles to identify database, Redis, or other infrastructure requirements before interpreting startup failures.
 
 ## Report results accurately

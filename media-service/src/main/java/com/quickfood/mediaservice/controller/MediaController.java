@@ -7,6 +7,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.net.URI;
+
 @RestController
 @RequestMapping("/api/media")
 @RequiredArgsConstructor
@@ -19,6 +21,6 @@ public class MediaController {
             @RequestParam("file") MultipartFile file,
             @RequestParam(value = "folder", defaultValue = "general") String folder) {
         String imageUrl = mediaService.uploadImage(file, folder);
-        return ResponseEntity.ok(ApiResponse.success("Image uploaded successfully", imageUrl));
+        return ResponseEntity.created(URI.create(imageUrl)).body(ApiResponse.success("Image uploaded successfully", imageUrl));
     }
 }

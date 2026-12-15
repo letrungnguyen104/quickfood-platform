@@ -1,120 +1,94 @@
 package com.quickfood.authservice.exception;
 
-import com.quickfood.authservice.dto.common.ApiResponse;
-import jakarta.validation.ConstraintViolation;
+import com.quickfood.authservice.dto.common.ApiProblem;
+import com.quickfood.authservice.dto.common.ApiProblem.FieldError;
+import com.quickfood.authservice.config.RequestTrace;
 import jakarta.validation.ConstraintViolationException;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.dao.DataIntegrityViolationException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.http.converter.HttpMessageNotReadableException;
-import org.springframework.validation.BindException;
-import org.springframework.web.HttpRequestMethodNotSupportedException;
-import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
-import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
-import org.springframework.web.servlet.NoHandlerFoundException;
-import org.springframework.web.servlet.resource.NoResourceFoundException;
+import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
-import java.util.Map;
-import java.util.TreeMap;
+import java.sql.SQLException;
+import java.util.List;
+import java.util.stream.Stream;
 
-@Slf4j
 @RestControllerAdvice
-public class GlobalExceptionHandler {
+public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
+    private static final Logger LOG = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     @ExceptionHandler(BusinessException.class)
-    public ResponseEntity<ApiResponse<Void>> handleBusinessException(BusinessException ex) {
+    ResponseEntity<Object> handleBusiness(BusinessException ex, WebRequest request) {
         ErrorCode errorCode = ex.getErrorCode();
-        log.warn("Business request rejected with code {}", errorCode.getCode());
-        return errorResponse(errorCode, ex.getMessage());
-    }
-
-    @ExceptionHandler(BindException.class)
-    public ResponseEntity<ApiResponse<Map<String, String>>> handleBindingException(BindException ex) {
-        Map<String, String> errors = new TreeMap<>();
-        ex.getFieldErrors().forEach(error ->
-                addValidationError(errors, error.getField(), error.getDefaultMessage()));
-        ex.getGlobalErrors().forEach(error ->
-                addValidationError(errors, "_request", error.getDefaultMessage()));
-        return validationResponse(errors);
+        if (errorCode.getHttpStatus().is5xxServerError()) {
+            LOG.error("API dependency or business operation failed, code={}, traceId={}, cause={}",
+                    errorCode.getCode(), RequestTrace.currentTraceId(),
+                    ex.getCause() == null ? ex.getClass().getSimpleName() : ex.getCause().getClass().getSimpleName());
+        }
+        return respond(ex, errorCode.getHttpStatus(), errorCode.getCode(), ex.getMessage(),
+                ex.getErrors(), new HttpHeaders(), request);
     }
 
     @ExceptionHandler(ConstraintViolationException.class)
-    public ResponseEntity<ApiResponse<Map<String, String>>> handleConstraintViolation(
-            ConstraintViolationException ex) {
-        Map<String, String> errors = new TreeMap<>();
-        for (ConstraintViolation<?> violation : ex.getConstraintViolations()) {
-            addValidationError(errors, violation.getPropertyPath().toString(), violation.getMessage());
+    ResponseEntity<Object> handleConstraintViolation(ConstraintViolationException ex, WebRequest request) {
+        if (ValidationErrorMapper.hasReturnValueViolation(ex)) {
+            return handleUnexpected(ex, request);
         }
-        return validationResponse(errors);
-    }
-
-    @ExceptionHandler(HttpMessageNotReadableException.class)
-    public ResponseEntity<ApiResponse<Map<String, String>>> handleUnreadableRequest(
-            HttpMessageNotReadableException ex) {
-        return validationResponse(Map.of("_request", "Request body is missing or malformed"));
-    }
-
-    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
-    public ResponseEntity<ApiResponse<Map<String, String>>> handleTypeMismatch(
-            MethodArgumentTypeMismatchException ex) {
-        return validationResponse(Map.of(ex.getName(), "Invalid parameter value"));
-    }
-
-    @ExceptionHandler(MissingServletRequestParameterException.class)
-    public ResponseEntity<ApiResponse<Map<String, String>>> handleMissingParameter(
-            MissingServletRequestParameterException ex) {
-        return validationResponse(Map.of(ex.getParameterName(), "Required parameter is missing"));
-    }
-
-    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
-    public ResponseEntity<ApiResponse<Void>> handleMethodNotSupported(
-            HttpRequestMethodNotSupportedException ex) {
-        return errorResponse(ErrorCode.METHOD_NOT_ALLOWED);
-    }
-
-    @ExceptionHandler({NoHandlerFoundException.class, NoResourceFoundException.class})
-    public ResponseEntity<ApiResponse<Void>> handleRouteNotFound(Exception ex) {
-        return errorResponse(ErrorCode.RESOURCE_NOT_FOUND);
-    }
-
-    @ExceptionHandler({DataIntegrityViolationException.class, OptimisticLockingFailureException.class})
-    public ResponseEntity<ApiResponse<Void>> handlePersistenceConflict(Exception ex) {
-        log.warn("Persistence conflict rejected a request");
-        return errorResponse(ErrorCode.RESOURCE_CONFLICT);
+        return respond(ex, HttpStatus.BAD_REQUEST, "SYS_400", "Invalid input data",
+                ValidationErrorMapper.fromConstraints(ex), new HttpHeaders(), request);
     }
 
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<ApiResponse<Void>> handleUnexpectedException(Exception ex) {
-        log.error("Unhandled exception in auth-service", ex);
-        return errorResponse(ErrorCode.UNCATEGORIZED_EXCEPTION);
+    ResponseEntity<Object> handleUnexpected(Exception ex, WebRequest request) {
+        if (ex instanceof OptimisticLockingFailureException || hasUniqueConstraintCause(ex)) {
+            return respond(ex, HttpStatus.CONFLICT, "SYS_409", "The request conflicts with an existing resource",
+                    List.of(), new HttpHeaders(), request);
+        }
+        return handleExceptionInternal(ex, null, new HttpHeaders(), HttpStatus.INTERNAL_SERVER_ERROR, request);
     }
 
-    private ResponseEntity<ApiResponse<Map<String, String>>> validationResponse(
-            Map<String, String> errors) {
-        log.warn("Request validation failed: {}", errors);
-        ApiResponse<Map<String, String>> response = ApiResponse.error(
-                ErrorCode.VALIDATION_ERROR.getCode(),
-                ErrorCode.VALIDATION_ERROR.getMessage(),
-                errors
-        );
-        return ResponseEntity.status(ErrorCode.VALIDATION_ERROR.getHttpStatus()).body(response);
+    @Override
+    protected ResponseEntity<Object> handleExceptionInternal(Exception ex, Object body, HttpHeaders headers,
+                                                             HttpStatusCode status, WebRequest request) {
+        if (status.is5xxServerError()) {
+            LOG.error("API request failed, status={}, traceId={}", status.value(), RequestTrace.currentTraceId(), ex);
+        }
+        String detail = switch (status.value()) {
+            case 400 -> "Invalid input data";
+            case 404 -> "Resource not found";
+            case 405 -> "HTTP method is not supported";
+            case 409 -> "The request conflicts with an existing resource";
+            case 413 -> "Request payload is too large";
+            case 415 -> "Content type is not supported";
+            default -> status.is5xxServerError() ? "The request could not be completed" : "The request was rejected";
+        };
+        List<FieldError> errors = status.value() == 400 ? ValidationErrorMapper.fromRequest(ex) : List.of();
+        return respond(ex, status, "SYS_" + status.value(), detail, errors, headers, request);
     }
 
-    private void addValidationError(Map<String, String> errors, String field, String message) {
-        String safeMessage = message == null ? "Invalid value" : message;
-        errors.merge(field, safeMessage,
-                (existing, next) -> existing.equals(next) ? existing : existing + "; " + next);
+    private boolean hasUniqueConstraintCause(Exception ex) {
+        return Stream.iterate((Throwable) ex, cause -> cause != null, Throwable::getCause)
+                .limit(20).anyMatch(cause -> cause instanceof SQLException sql && "23505".equals(sql.getSQLState()));
     }
 
-    private ResponseEntity<ApiResponse<Void>> errorResponse(ErrorCode errorCode) {
-        return errorResponse(errorCode, errorCode.getMessage());
-    }
-
-    private ResponseEntity<ApiResponse<Void>> errorResponse(ErrorCode errorCode, String message) {
-        ApiResponse<Void> response = ApiResponse.error(errorCode.getCode(), message);
-        return ResponseEntity.status(errorCode.getHttpStatus()).body(response);
+    private ResponseEntity<Object> respond(Exception ex, HttpStatusCode status, String code, String detail,
+                                            List<FieldError> errors, HttpHeaders original, WebRequest request) {
+        var trace = (RequestTrace) request.getAttribute(RequestTrace.ATTRIBUTE, WebRequest.SCOPE_REQUEST);
+        ApiProblem problem = ApiProblem.of(status, code, detail, trace == null ? null : trace.traceId(), errors);
+        HttpHeaders headers = new HttpHeaders();
+        original.forEach(headers::put);
+        headers.setContentType(MediaType.APPLICATION_PROBLEM_JSON);
+        if (status.value() == 401 && !headers.containsKey(HttpHeaders.WWW_AUTHENTICATE)) {
+            headers.set(HttpHeaders.WWW_AUTHENTICATE, "Bearer");
+        }
+        return super.handleExceptionInternal(ex, problem, headers, status, request);
     }
 }

@@ -6,14 +6,13 @@ import com.quickfood.mediaservice.exception.BusinessException;
 import com.quickfood.mediaservice.exception.ErrorCode;
 
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
 import java.util.Map;
 import java.util.UUID;
 
-@Slf4j
 @Service
 @RequiredArgsConstructor
 public class MediaService {
@@ -25,23 +24,20 @@ public class MediaService {
             throw new BusinessException(ErrorCode.FILE_IS_EMPTY);
         }
 
+        Map<?, ?> uploadResult;
         try {
-            String publicId = UUID.randomUUID().toString();
-
-            Map uploadResult = cloudinary.uploader().upload(file.getBytes(),
+            uploadResult = cloudinary.uploader().upload(file.getBytes(),
                     ObjectUtils.asMap(
                             "folder", folder,
-                            "public_id", publicId,
+                            "public_id", UUID.randomUUID().toString(),
                             "resource_type", "image"
                     ));
-
-            return uploadResult.get("secure_url").toString();
-            
-        } catch (BusinessException e) {
-            throw e;
-        } catch (Exception e) {
-            log.error("Failed to upload image to Cloudinary", e);
+        } catch (IOException | RuntimeException ex) {
+            throw new BusinessException(ErrorCode.MEDIA_UPLOAD_FAILED, ex);
+        }
+        if (uploadResult == null || !(uploadResult.get("secure_url") instanceof String url) || url.isBlank()) {
             throw new BusinessException(ErrorCode.MEDIA_UPLOAD_FAILED);
         }
+        return url;
     }
 }

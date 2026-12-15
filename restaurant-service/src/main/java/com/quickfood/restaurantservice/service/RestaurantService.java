@@ -12,6 +12,7 @@ import com.quickfood.restaurantservice.dto.request.UpdateRestaurantRequest;
 import com.quickfood.restaurantservice.dto.response.RestaurantResponse;
 import com.quickfood.restaurantservice.entity.Restaurant;
 import com.quickfood.restaurantservice.entity.Tag;
+import com.quickfood.restaurantservice.enums.RestaurantStatus;
 import com.quickfood.restaurantservice.exception.BusinessException;
 import com.quickfood.restaurantservice.exception.ErrorCode;
 import com.quickfood.restaurantservice.mapper.RestaurantMapper;
@@ -40,6 +41,12 @@ public class RestaurantService {
 
     @Transactional(readOnly = true)
     public List<RestaurantResponse> getAllRestaurants() {
+        List<Restaurant> restaurants = restaurantRepository.findAllByStatus(RestaurantStatus.ACTIVE);
+        return restaurantMapper.toRestaurantResponseList(restaurants);
+    }
+
+    @Transactional(readOnly = true)
+    public List<RestaurantResponse> getAllRestaurantsForAdmin() {
         List<Restaurant> restaurants = restaurantRepository.findAll();
         return restaurantMapper.toRestaurantResponseList(restaurants);
     }
@@ -48,6 +55,9 @@ public class RestaurantService {
     public RestaurantResponse getRestaurantById(Long id) {
         Restaurant restaurant = restaurantRepository.findById(id)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESTAURANT_NOT_FOUND));
+        if (restaurant.getStatus() != RestaurantStatus.ACTIVE) {
+            throw new BusinessException(ErrorCode.RESTAURANT_NOT_FOUND);
+        }
         return restaurantMapper.toRestaurantResponse(restaurant);
     }
 

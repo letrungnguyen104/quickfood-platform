@@ -1,21 +1,22 @@
 package com.quickfood.authservice.service;
 
+import com.quickfood.authservice.dto.common.ApiProblem.FieldError;
 import com.quickfood.authservice.exception.BusinessException;
 import com.quickfood.authservice.exception.ErrorCode;
 
+import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.mail.SimpleMailMessage;
+import org.springframework.mail.MailException;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.Random;
 
-@Slf4j
 @Service
 @RequiredArgsConstructor
 public class OtpService {
@@ -41,13 +42,18 @@ public class OtpService {
         String storedOtp = redisTemplate.opsForValue().get(OTP_PREFIX + email);
         
         if (storedOtp == null) {
-            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "OTP has expired or does not exist");
+            throw otpError("OTP_EXPIRED", "OTP has expired or does not exist");
         }
         if (!storedOtp.equals(otp)) {
-            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Invalid OTP");
+            throw otpError("OTP_INVALID", "Invalid OTP");
         }
         
         redisTemplate.delete(OTP_PREFIX + email);
+    }
+
+    private BusinessException otpError(String code, String message) {
+        return new BusinessException(ErrorCode.VALIDATION_ERROR, message,
+                List.of(new FieldError("otp", code, message)));
     }
 
     private void sendHtmlEmail(String to, String otp) {
@@ -83,10 +89,8 @@ public class OtpService {
 
             helper.setText(htmlContent, true);
             mailSender.send(message);
-            log.info("HTML OTP sent to email: {}", to);
-        } catch (Exception e) {
-            log.error("Failed to send OTP email to: {}", to, e);
-            throw new BusinessException(ErrorCode.UNCATEGORIZED_EXCEPTION, "Failed to send verification email");
+        } catch (MessagingException | MailException ex) {
+            throw new BusinessException(ErrorCode.EMAIL_UNAVAILABLE, ex);
         }
     }
 }

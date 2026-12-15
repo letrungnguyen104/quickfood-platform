@@ -4,8 +4,13 @@ server:
 spring:
   application:
     name: api-gateway
+  config:
+    import: optional:file:../auth-service/.env.properties
   cloud:
     gateway:
+      httpclient:
+        connect-timeout: 3000
+        response-timeout: 55s
       routes:
         - id: auth-service
           uri: http://localhost:8081
@@ -33,9 +38,9 @@ spring:
             - Path=/api/media/**
 
         - id: order-service
-          uri: http://localhost:8086
+          uri: ${app.services.order-service.url:http://localhost:8086}
           predicates:
-            - Path=/api/order/**
+            - Path=/api/orders,/api/orders/**
 
       globalcors:
         cors-configurations:
@@ -43,3 +48,8 @@ spring:
             allowedOrigins: "*"
             allowedMethods: "*"
             allowedHeaders: "*"
+            exposedHeaders: X-Trace-Id
+
+app:
+  jwt:
+    secret: ${JWT_SECRET}

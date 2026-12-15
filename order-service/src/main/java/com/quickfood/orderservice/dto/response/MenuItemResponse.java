@@ -9,5 +9,5 @@ public class MenuItemResponse {
     private Long id;
     private String name;
     private BigDecimal price;
-    private boolean isAvailable;
+    private Boolean available;
 }
