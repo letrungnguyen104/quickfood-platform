@@ -13,6 +13,7 @@ import com.quickfood.authservice.dto.response.AuthResponse;
 import com.quickfood.authservice.service.AuthService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -28,7 +29,7 @@ public class AuthController {
     @PostMapping("/register")
     public ResponseEntity<ApiResponse<Void>> register(@Valid @RequestBody RegisterRequest request) {
         authService.register(request);
-        return ResponseEntity.ok(ApiResponse.success("Account registered successfully!", null));
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success("Account registered successfully!", null));
     }
 
     @PostMapping("/verify-otp")

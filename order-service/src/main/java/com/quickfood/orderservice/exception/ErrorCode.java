@@ -6,11 +6,11 @@ import org.springframework.http.HttpStatus;
 @Getter
 public enum ErrorCode {
     // System Errors
-    UNCATEGORIZED_EXCEPTION(HttpStatus.INTERNAL_SERVER_ERROR, "SYS_500", "Uncategorized system error"),
-    VALIDATION_ERROR(HttpStatus.BAD_REQUEST, "SYS_400", "Invalid input data"),
-    RESOURCE_NOT_FOUND(HttpStatus.NOT_FOUND, "SYS_404", "Resource not found"),
-    METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "SYS_405", "HTTP method is not supported"),
-    RESOURCE_CONFLICT(HttpStatus.CONFLICT, "SYS_409", "The request conflicts with an existing resource");
+    ORDER_ITEM_UNAVAILABLE(HttpStatus.CONFLICT, "ORDER_ITEM_UNAVAILABLE", "A menu item is no longer available"),
+    ORDER_ITEM_NOT_FOUND(HttpStatus.UNPROCESSABLE_ENTITY, "ORDER_ITEM_NOT_FOUND", "A menu item no longer exists"),
+    MENU_INVALID_RESPONSE(HttpStatus.BAD_GATEWAY, "MENU_INVALID_RESPONSE", "Could not read the menu response"),
+    MENU_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "MENU_UNAVAILABLE", "The menu service is temporarily unavailable"),
+    MENU_TIMEOUT(HttpStatus.GATEWAY_TIMEOUT, "MENU_TIMEOUT", "The menu service did not respond in time");
     
     // Business Errors
     

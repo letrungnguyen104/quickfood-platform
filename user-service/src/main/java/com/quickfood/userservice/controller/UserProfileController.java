@@ -9,7 +9,9 @@ import com.quickfood.userservice.dto.response.UserProfileResponse;
 import com.quickfood.userservice.service.UserProfileService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.util.UriComponentsBuilder;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -24,7 +26,8 @@ public class UserProfileController {
     @PostMapping
     public ResponseEntity<ApiResponse<UserProfileResponse>> createProfile(@Valid @RequestBody CreateUserProfileRequest request) {
         UserProfileResponse response = userProfileService.createProfile(request);
-        return ResponseEntity.ok(ApiResponse.success("Profile created successfully!", response));
+        var location = UriComponentsBuilder.fromPath("/api/users/{email}").encode().buildAndExpand(response.getEmail()).toUri();
+        return ResponseEntity.created(location).body(ApiResponse.success("Profile created successfully!", response));
     }
 
     @PostMapping("/ensure")
@@ -54,7 +57,7 @@ public class UserProfileController {
             @Valid @RequestBody AddressRequest request
     ) {
         AddressResponse response = userProfileService.addAddress(email, request);
-        return ResponseEntity.ok(ApiResponse.success("Address added successfully!", response));
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success("Address added successfully!", response));
     }
 
     @GetMapping("/{email}/addresses")

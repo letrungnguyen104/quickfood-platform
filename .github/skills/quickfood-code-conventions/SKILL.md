@@ -40,7 +40,7 @@ Do not create every suggested package by default. Keep each service's code and d
 - Controllers accept HTTP input, apply request validation, delegate to services, and format the response. Keep business logic out of controllers and do not call repositories directly from them.
 - Request DTOs use action/resource names such as `CreateOrderRequest` or `UpdateUserRequest`. Apply Jakarta Validation constraints (`@NotNull`, `@NotBlank`, `@NotEmpty`, `@Size`, `@Pattern`, `@Min`, and related constraints) as appropriate; use `@Valid` for nested DTOs and at controller boundaries.
 - Response DTOs use names such as `OrderResponse`, contain only fields meant for the client, and must not expose JPA entities.
-- Keep shared response and error DTOs local to their service unless the repository introduces an explicit shared contract.
+- Keep `ApiResponse` and `ApiProblem` in each service's `dto/common` package. Keep `BusinessException`, `ErrorCode`, and `GlobalExceptionHandler` in its `exception` package. Use the OpenAPI contract and contract tests to keep the wire format consistent.
 - Services own business rules, validation that requires domain state, repository orchestration, and transactions. Use concrete business exceptions for expected failures.
 - Repositories extend the appropriate Spring Data interface, use derived query names for straightforward queries, and reserve explicit `@Query` for cases that need it.
 - Use MapStruct when the module already depends on and configures it; follow its existing mapper conventions. Do not add a mapper dependency just to comply with an aspirational example.
@@ -63,8 +63,8 @@ Do not create every suggested package by default. Keep each service's code and d
 ## Validation, responses, and errors
 
 - Apply field-level Jakarta Validation to request DTOs and business-level validation in the service or an existing validator.
-- Follow the module's actual `ApiResponse`, error-code, exception, and HTTP status conventions. The former guide's response examples are patterns, not a reason to change an existing API contract.
-- Use centralized `@RestControllerAdvice` handling when the service has it. Do not add broad try/catch blocks in controllers to mask errors.
+- Follow the response contract in `docs/openapi.yaml`. Send errors as `application/problem+json` with an `errors` array. Include each validation violation with its field, machine-readable code, and message. Keep field extraction in the service's local `ValidationErrorMapper`.
+- Let each service's MVC advice handle its exceptions. Use the security or Gateway handler for errors produced by those layers.
 - Raise specific not-found, authorization, or business exceptions. Do not silently return null, empty data, or success-shaped fallback responses for failures.
 - Preserve existing endpoint paths, response JSON, and status behavior unless the task explicitly changes the API; update callers and tests when a contract change is intended.
 

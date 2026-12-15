@@ -2,6 +2,13 @@ server:
   port: 8086
 
 spring:
+  cloud:
+    openfeign:
+      client:
+        config:
+          menu-service:
+            connect-timeout: 2000
+            read-timeout: 5000
   application:
     name: order-service
   profiles:

@@ -2,4 +2,5 @@
 .idea/
 *.DS_Store
 .env.properties
+target/
 mvn21.cmd

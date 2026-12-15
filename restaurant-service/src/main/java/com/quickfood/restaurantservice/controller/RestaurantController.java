@@ -1,5 +1,6 @@
 package com.quickfood.restaurantservice.controller;
 
+import java.net.URI;
 import java.util.List;
 
 import org.springframework.http.ResponseEntity;
@@ -28,14 +29,21 @@ public class RestaurantController {
     private final RestaurantService restaurantService;
 
     @PostMapping
-    public ResponseEntity<ApiResponse<RestaurantResponse>> createRestaurant(@RequestBody CreateRestaurantRequest request) {
+    public ResponseEntity<ApiResponse<RestaurantResponse>> createRestaurant(@Valid @RequestBody CreateRestaurantRequest request) {
         RestaurantResponse response = restaurantService.createRestaurant(request);
-        return ResponseEntity.ok(ApiResponse.success("Restaurant created successfully", response));
+        return ResponseEntity.created(URI.create("/api/restaurants/" + response.getId()))
+                .body(ApiResponse.success("Restaurant created successfully", response));
     }
 
     @GetMapping
     public ResponseEntity<ApiResponse<List<RestaurantResponse>>> getAllRestaurants() {
         List<RestaurantResponse> response = restaurantService.getAllRestaurants();
+        return ResponseEntity.ok(ApiResponse.success(response));
+    }
+
+    @GetMapping("/admin")
+    public ResponseEntity<ApiResponse<List<RestaurantResponse>>> getAllRestaurantsForAdmin() {
+        List<RestaurantResponse> response = restaurantService.getAllRestaurantsForAdmin();
         return ResponseEntity.ok(ApiResponse.success(response));
     }
 

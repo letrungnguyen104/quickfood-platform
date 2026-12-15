@@ -6,6 +6,8 @@
 
 ## 📋 Mục lục
 
+- [Contract API và cách chạy test](#contract-api-và-cách-chạy-test)
+
 - [Giới thiệu](#-gi%E1%BB%9Bi-thi%E1%BB%87u)
 - [Công nghệ sử dụng](#-c%C3%B4ng-ngh%E1%BB%87-s%E1%BB%AD-d%E1%BB%A5ng)
 - [Kiến trúc hệ thống](#-ki%E1%BA%BFn-tr%C3%BAc-h%E1%BB%87-th%E1%BB%91ng)
@@ -25,6 +27,19 @@
 - [Đóng góp](#-%C4%91%C3%B3ng-g%C3%B3p)
 
 ---
+
+## Contract API và cách chạy test
+
+Dùng Java 21. Maven reactor ở gốc backend chạy build và test cho nhiều service. Mỗi service sở hữu response và exception của mình theo [contract OpenAPI](docs/openapi.yaml).
+
+```powershell
+mvn "-Dtest=*ContractTest" "-Dsurefire.failIfNoSpecifiedTests=false" test
+mvn -pl order-service -am "-Dtest=*ContractTest" "-Dsurefire.failIfNoSpecifiedTests=false" test
+```
+
+Có thể dùng `.\api-gateway\mvnw.cmd` thay cho `mvn` từ gốc backend hoặc chạy Maven Wrapper trực tiếp trong thư mục service.
+
+Response thành công có body dùng JSON envelope của QuickFood. Lỗi dùng `application/problem+json`. Mảng `errors` chứa từng vi phạm gồm tên trường, mã và thông báo, hoặc rỗng khi lỗi không gắn với trường nào. Xem schema và ví dụ trong [OpenAPI](docs/openapi.yaml).
 
 ## 🎯 Giới thiệu
 
@@ -637,12 +652,15 @@ Mở từng thư mục service và chạy lệnh Maven Wrapper (hoặc dùng Spr
 
 > **Lưu ý:** Nên chạy các service theo thứ tự: Gateway → Auth → Các service còn lại.
 
-Build All
-```bash
-.\mvn21.cmd all
+Từ gốc repo, build tất cả service:
+
+```powershell
+.\api-gateway\mvnw.cmd "-DskipTests" install
 ```
 
-#### 4.1. Chạy API Gateway (Port 8080)
+#### 4.1. Chạy API Gateway (Port 8099)
+
+Gateway cần dùng cùng `JWT_SECRET` với Auth Service để kiểm tra quyền truy cập. Khi chạy theo hướng dẫn bên dưới, Gateway đọc biến này từ `auth-service/.env.properties`; có thể thay bằng biến môi trường nếu triển khai.
 
 ```bash
 cd api-gateway
@@ -655,7 +673,7 @@ Hoặc
 ./mvn21.cmd api-gateway spring-boot:run
 ```
 
-API Gateway sẽ chạy ở địa chỉ: **http://localhost:8080**
+API Gateway sẽ chạy ở địa chỉ: **http://localhost:8099**
 
 #### 4.2. Chạy Auth Service (Port 8081)
 
@@ -667,6 +685,14 @@ cd auth-service
 
 Auth Service sẽ chạy ở địa chỉ: **http://localhost:8081**
 
+Khi chạy với profile `dev` (mặc định), Auth Service tự tạo tài khoản admin nếu chưa có admin:
+
+| Username | Password |
+| --- | --- |
+| `admin` | `admin` |
+
+Đây là thông tin mặc định chỉ dành cho phát triển cục bộ. Không bật profile `dev` hoặc giữ mật khẩu này khi triển khai ra môi trường dùng chung/production. Đổi mật khẩu trước khi mở cổng dịch vụ.
+
 #### 4.3. Chạy các Service còn lại
 
 Lặp lại tương tự cho các service:
@@ -674,9 +700,8 @@ Lặp lại tương tự cho các service:
 - User Service (Port 8082)
 - Restaurant Service (Port 8083)
 - Menu Service (Port 8084)
-- Order Service (Port 8085)
-- Payment Service (Port 8086)
-- Driver Service (Port 8087)
+- Media Service (Port 8085)
+- Order Service (Port 8086)
 - Notification Service
 - Review Service
 
